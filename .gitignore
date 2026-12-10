@@ -1,0 +1,21 @@
+# Compiled binaries, object files & shared libraries
+*.o
+*.obj
+*.so
+*.pyd
+*.dll
+*.exe
+*.out
+build/
+cmake-build-*/
+
+# Python & Jupyter artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editor & OS files
+.vscode/
+.DS_Store
