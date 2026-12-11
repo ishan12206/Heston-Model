@@ -73,6 +73,41 @@ For a fixed `β`, the adjustment has zero mean. A suitable control and coefficie
 
 Timings cover the full benchmark workload. A paths-per-second figure would also require the path count and the number of time steps per path.
 
+# Heston finite-difference solver
+
+The C++23 solver prices European call options under the Heston model with zero spot–variance correlation (`rho = 0`). It uses the Peaceman–Rachford alternating-direction implicit (ADI) scheme on a uniform grid in spot price and variance.
+
+Each time step performs two tridiagonal solves per pair of directions: a sweep along spot at fixed variance, followed by a sweep along variance at fixed spot. The solver reuses the Thomas factorizations across time steps and uses bilinear interpolation to price options between grid nodes.
+
+| File | Purpose |
+|---|---|
+| `src/heston_fdm.cpp` | Grid construction, boundary conditions, ADI sweeps, and price interpolation |
+| `include/tridiagonal.hpp` | Tridiagonal factorization and in-place line solves |
+| `tests/test_heston_pr.cpp` | Regression tests for interpolation and pricing accuracy |
+
+### Running the tests
+
+From the repository root on Linux or WSL, compile and run:
+
+```bash
+g++ -std=c++23 -O3 -ffast-math -fno-finite-math-only -march=native -flto \
+    -Wall -Wextra -Iinclude tests/test_heston_pr.cpp -o /tmp/test_heston_pr \
+    && /tmp/test_heston_pr
+```
+
+The four checks cover direct lookup at a grid node, interpolation at a cell midpoint, the Black–Scholes limit, and an off-grid call with deterministic mean-reverting variance.
+
+### Benchmark results
+
+Both cases use a one-year call with strike `100`, risk-free rate `0.05`, dividend yield `0`, mean-reversion speed `2`, long-run variance `0.04`, and vol-of-vol `0`. The grid spans spot prices from `0` to `400` and variances from `0` to `0.4`, with 201 spot points, 41 variance points, and 100 time steps.
+
+| Spot | Initial variance | ADI price | Analytic price | Absolute error |
+|---:|---:|---:|---:|---:|
+| 100 | 0.040 | 10.440709 | 10.450584 | 0.009875 |
+| 101 | 0.045 | 11.292301 | 11.295297 | 0.002996 |
+
+In the first case, variance stays at `0.04`, giving the Black–Scholes benchmark at 20% volatility. In the second, variance starts at `0.045` and decays toward `0.04`. Its analytic price uses the integrated variance over the option’s life. The requested spot and variance both fall halfway between grid points, so this case also exercises bilinear interpolation.
+
 ## Reference
 
 Steven L. Heston (1993). *A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options*. The Review of Financial Studies, 6(2), 327–343. [Paper](https://doi.org/10.1093/rfs/6.2.327)
