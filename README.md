@@ -75,6 +75,8 @@ Timings cover the full benchmark workload. A paths-per-second figure would also 
 
 # Heston finite-difference solver
 
+## PEACEMAN-RACHFORD ADI SCHEME
+
 The C++23 solver prices European call options under the Heston model with zero spot–variance correlation (`rho = 0`). It uses the Peaceman–Rachford alternating-direction implicit (ADI) scheme on a uniform grid in spot price and variance.
 
 Each time step performs two tridiagonal solves per pair of directions: a sweep along spot at fixed variance, followed by a sweep along variance at fixed spot. The solver reuses the Thomas factorizations across time steps and uses bilinear interpolation to price options between grid nodes.
@@ -107,6 +109,43 @@ Both cases use a one-year call with strike `100`, risk-free rate `0.05`, dividen
 | 101 | 0.045 | 11.292301 | 11.295297 | 0.002996 |
 
 In the first case, variance stays at `0.04`, giving the Black–Scholes benchmark at 20% volatility. In the second, variance starts at `0.045` and decays toward `0.04`. Its analytic price uses the integrated variance over the option’s life. The requested spot and variance both fall halfway between grid points, so this case also exercises bilinear interpolation.
+
+
+## CRAIG-SNEYD SCHEME
+
+The C++23 implementation prices European calls under the Heston stochastic-volatility model on a uniform spot–variance grid. It supports two alternating-direction implicit (ADI) schemes:
+
+| Scheme | Correlation | Implementation |
+|---|---|---|
+| Peaceman–Rachford | `rho = 0` | `src/heston_fdm.cpp` |
+| Craig–Sneyd | `-1 <= rho <= 1` | `src/craig_sneyd_heston_fdm.cpp` |
+
+Both solvers start from the call payoff and advance in time to maturity. Each stock or variance sweep solves independent tridiagonal systems using the Thomas algorithm. With fixed parameters and time step, the solvers factor the line matrices once and reuse them. Craig–Sneyd accounts for the mixed spot–variance derivative with a four-corner stencil and a correction before the second pair of sweeps.
+
+`solve_heston_pr` and `solve_heston_cs` return the full price surface. The value at stock index `i` and variance index `j` is stored at `U[j * ns + i]`. Use `interpolate_price` for bilinear interpolation at a requested spot and variance. The variance input is volatility squared, so 20% volatility corresponds to `v0 = 0.04`.
+
+### Build and run the Craig–Sneyd tests
+
+From the repository root on Linux or WSL:
+
+```bash
+g++ -std=c++23 -O3 -ffast-math -fno-finite-math-only -march=native -flto \
+    -Wall -Wextra -Iinclude \
+    src/heston_fdm.cpp src/craig_sneyd_heston_fdm.cpp tests/test_heston_cs.cpp \
+    -o /tmp/test_heston_cs && /tmp/test_heston_cs
+```
+
+### Pricing benchmarks
+
+The table shows one-year at-the-money calls with `S0 = K = 100`, `v0 = theta = 0.04`, `r = 0.05`, `q = 0`, `kappa = 2`, and `xi = 0.3`. The grid uses 201 spot points, 41 variance points, and 100 time steps, with `Smax = 400` and `vmax = 0.4`. Reference prices come from Heston characteristic-function integration.
+
+| Correlation | Craig–Sneyd price | Reference price | Absolute error |
+|---:|---:|---:|---:|
+| −0.7 | 10.384203 | 10.394219 | 0.010016 |
+| 0.0 | 10.262577 | 10.274631 | 0.012054 |
+| +0.7 | 10.042067 | 10.055051 | 0.012984 |
+
+All 22 Craig–Sneyd regression checks passed on this grid. At zero correlation, Craig–Sneyd and Peaceman–Rachford both returned `10.2625771859` at the benchmark spot and variance. The suite also checks interpolation at a grid node, an off-grid point, and the upper corner. Separate boundary checks cover zero spot, the discounted call value at the upper stock edge, and zero slope at the upper variance edge.
 
 ## Reference
 
