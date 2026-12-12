@@ -5,13 +5,9 @@
 #include<utility>
 #include<cmath>
 
-#include "tridiagonal.hpp"
 
-struct Stencil{
-    double lower;
-    double diag;
-    double upper;
-};
+#include "fdm.hpp"
+
 
 double first_derivative(const std::vector<double>&u, int i, double dS){
     return (u[i+1] - u[i-1])/(2.0*dS);
